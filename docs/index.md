@@ -3,12 +3,12 @@
 page_title: "dnshe Provider"
 subcategory: ""
 description: |-
-  DNSHE Terraform Provider，用于全自动化管理自定义二级域名及 DNS 解析记录。
+  DNSHE Terraform Provider for managing custom second-level domains and DNS records.
 ---
 
 # dnshe Provider
 
-DNSHE Terraform Provider，用于全自动化管理自定义二级域名及 DNS 解析记录。
+DNSHE Terraform Provider for managing custom second-level domains and DNS records.
 
 ## Example Usage
 

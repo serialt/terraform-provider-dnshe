@@ -28,7 +28,6 @@ resource "dnshe_dns_record" "record" {
 ### Required
 
 - `content` (String) Record value/content (IP address, target hostname, text string, etc.).
-- `subdomain_id` (Number) ID of the parent subdomain this DNS record belongs to.
 - `type` (String) DNS record type (e.g., A, AAAA, CNAME, MX, TXT).
 
 ### Optional
@@ -36,6 +35,8 @@ resource "dnshe_dns_record" "record" {
 - `line` (String) Routing line or WAN line identifier used by the provider (optional).
 - `name` (String) Record name (relative to the zone). Use an empty string for the zone root.
 - `priority` (Number) Priority for MX or SRV records. Omit for record types that do not use priority.
+- `subdomain` (String) Name of the parent subdomain this DNS record belongs to.
+- `subdomain_id` (Number) ID of the parent subdomain this DNS record belongs to.
 - `ttl` (Number) Time to live in seconds. Defaults to 600 if not specified.
 
 ### Read-Only

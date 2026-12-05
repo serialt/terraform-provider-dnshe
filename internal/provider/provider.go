@@ -32,7 +32,7 @@ func (p *DNSHEProvider) Metadata(ctx context.Context, req provider.MetadataReque
 
 func (p *DNSHEProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "DNSHE Terraform Provider，用于全自动化管理自定义二级域名及 DNS 解析记录。",
+		MarkdownDescription: "DNSHE Terraform Provider for managing custom second-level domains and DNS records.",
 		Attributes: map[string]schema.Attribute{
 			"base_url": schema.StringAttribute{
 				Description: "Base API URL for the DNSHE service. If empty, the provider default will be used.",
