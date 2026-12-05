@@ -8,12 +8,15 @@ import (
 	"github.com/serialt/terraform-provider-dnshe/dnshe"
 	"github.com/spf13/cast"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 	"github.com/hashicorp/terraform-plugin-log/tflog"
 )
@@ -28,6 +31,7 @@ type dnsRecordResourceModel struct {
 	ID          types.String `tfsdk:"id"`        // 组合 ID: dns_record#subdomain_id#record_id
 	RecordID    types.String `tfsdk:"record_id"` // API 返回的记录 ID
 	SubdomainID types.Int64  `tfsdk:"subdomain_id"`
+	Subdomain   types.String `tfsdk:"subdomain"`
 	Type        types.String `tfsdk:"type"`
 	Name        types.String `tfsdk:"name"`
 	Content     types.String `tfsdk:"content"`
@@ -59,8 +63,20 @@ func (r *dnsRecordResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				PlanModifiers: []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
 			},
 			"subdomain_id": schema.Int64Attribute{
-				Required:    true,
+				Optional:    true,
 				Description: "ID of the parent subdomain this DNS record belongs to.",
+				Validators: []validator.Int64{
+					// 当 subdomain_id 存在时，确保 subdomain 没有被设置
+					int64validator.ConflictsWith(path.MatchRelative().AtParent().AtName("subdomain")),
+				},
+			},
+			"subdomain": schema.StringAttribute{
+				Optional:    true,
+				Description: "Name of the parent subdomain this DNS record belongs to.",
+				Validators: []validator.String{
+					// 当 subdomain 存在时，确保 subdomain_id 没有被设置
+					stringvalidator.ConflictsWith(path.MatchRelative().AtParent().AtName("subdomain_id")),
+				},
 			},
 			"type": schema.StringAttribute{
 				Required:    true,
@@ -105,9 +121,38 @@ func (r *dnsRecordResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 
+	if data.SubdomainID.IsNull() && data.Subdomain.IsNull() {
+		resp.Diagnostics.AddError("Params err", "Please set subdomain_id or subdomain")
+		return
+	}
+
+	subdomainID := 0
+	if !data.SubdomainID.IsNull() {
+		subdomainID = int(data.SubdomainID.ValueInt64())
+	}
+	// 如果子域名存在，则优先查询子域名
+	if !data.Subdomain.IsNull() {
+		subdomainResp, err := r.client.ListSubdomains(dnshe.ListSubdomainsParams{
+			Search: data.Subdomain.ValueString(),
+		})
+		if err != nil {
+			resp.Diagnostics.AddError("API err", err.Error())
+			return
+		}
+		if subdomainResp.Count != 1 {
+			resp.Diagnostics.AddError(
+				"API err",
+				fmt.Sprintf("Expected exactly one subdomain matching %q, found %d.", data.Subdomain.ValueString(), subdomainResp.Count),
+			)
+			return
+		}
+		subdomainID = subdomainResp.Subdomains[0].ID
+	}
+	data.SubdomainID = types.Int64Value(int64(subdomainID))
+
 	// 构建 API 请求
 	apiReq := dnshe.CreateDNSRecordRequest{
-		SubdomainID: int(data.SubdomainID.ValueInt64()),
+		SubdomainID: subdomainID,
 		Type:        data.Type.ValueString(),
 		Name:        data.Name.ValueString(),
 		Content:     data.Content.ValueString(),
@@ -133,7 +178,7 @@ func (r *dnsRecordResource) Create(ctx context.Context, req resource.CreateReque
 	}
 
 	// 更新状态
-	data, err = r.fetchAndUpdateState(ctx, data, int(data.SubdomainID.ValueInt64()), res.ID)
+	data, err = r.fetchAndUpdateState(ctx, data, subdomainID, res.ID)
 	if err != nil {
 		tflog.Error(ctx, "Failed to fetch created record", map[string]interface{}{"error": err.Error()})
 		resp.State.RemoveResource(ctx)
